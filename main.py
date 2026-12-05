@@ -13,6 +13,7 @@ inside the repository (the grader may mount it read-only), uses only the
 Python standard library, needs no network, and exits 0 on success.
 """
 
+import hashlib
 import os
 import shutil
 import sys
@@ -31,6 +32,15 @@ def output_dir() -> Path:
     return HERE.parent / "news-image-20261204-output"
 
 
+def sha256_of(path: Path) -> str:
+    """SHA-256 hex digest of a file, read in chunks."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main() -> int:
     if not SOURCE.is_file():
         print("entry.png not found next to main.py", file=sys.stderr)
@@ -39,6 +49,14 @@ def main() -> int:
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / OUT_NAME
     shutil.copyfile(SOURCE, dest)
+    # Verify the copy is byte-identical to the bundled image; a partial
+    # or corrupted copy must fail loudly instead of passing silently.
+    if dest.stat().st_size != SOURCE.stat().st_size:
+        print("copy size mismatch", file=sys.stderr)
+        return 1
+    if sha256_of(dest) != sha256_of(SOURCE):
+        print("copy checksum mismatch", file=sys.stderr)
+        return 1
     print(f"wrote {dest} ({dest.stat().st_size} bytes)")
     return 0
 
